@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # Fails if src/db/schema.ts changed without a matching migration in drizzle/.
+      - name: Migrations up to date
+        run: npx drizzle-kit check && npx drizzle-kit generate --name ci-check && git diff --exit-code -- drizzle
+      - run: npm run build
+        env:
+          AUTH_SECRET: ci-only-not-a-real-secret
