@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { profiles, sourcePosts } from "@/db/schema";
+import { media, profiles, sourcePosts } from "@/db/schema";
+import { deleteMediaBlobs } from "@/lib/blob";
 import { analyzeVoice, ClaudeError } from "@/lib/claude";
 import { getOwnedProfile, requireUser } from "@/lib/dal";
 import { contentHash } from "@/lib/hash";
@@ -130,7 +131,10 @@ export async function updateProfileDetails(
 
 export async function deleteProfile(profileId: string) {
   const profile = await ownedProfileOrThrow(profileId);
+  // Rows cascade with the profile; the files in Blob storage have to be removed explicitly.
+  const files = await getDb().select().from(media).where(eq(media.profileId, profile.id));
   await getDb().delete(profiles).where(eq(profiles.id, profile.id));
+  await deleteMediaBlobs(files);
   revalidatePath("/dashboard");
   redirect("/dashboard");
 }

@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { draftEdits, drafts, profiles, sourcePosts, type DraftOptions } from "@/db/schema";
+import { draftEdits, draftMedia, drafts, media, profiles, sourcePosts, type DraftOptions, type Media } from "@/db/schema";
 import {
   ClaudeError,
   generatePosts,
@@ -12,7 +12,8 @@ import {
   normalizeHashtags,
   refineVoiceFromEdits,
 } from "@/lib/claude";
-import { getOwnedDraft, getOwnedProfile, requireUser } from "@/lib/dal";
+import { getOwnedDraft, getOwnedProfile, listDraftMedia, requireUser } from "@/lib/dal";
+import { checkMediaMix, MAX_IMAGES } from "@/lib/media-limits";
 import { contentHash } from "@/lib/hash";
 import { pickExamples } from "@/lib/text-match";
 
@@ -53,29 +54,56 @@ const GenerateInput = z.object({
   brainDump: z.string().trim().min(10, "Write a little more: a sentence or two at least.").max(8_000),
   length: z.enum(["match", "short", "medium", "long"]),
   instructions: z.string().trim().max(500).transform((v) => v || null),
+  mediaIds: z.array(z.uuid()).max(MAX_IMAGES).default([]),
 });
+
+/** The profile's media with these ids, in the given order. */
+async function loadMedia(profileId: string, ids: string[]): Promise<Media[]> {
+  if (ids.length === 0) return [];
+  const rows = await getDb()
+    .select()
+    .from(media)
+    .where(and(eq(media.profileId, profileId), inArray(media.id, ids)));
+  const byId = new Map(rows.map((m) => [m.id, m]));
+  return ids.map((id) => byId.get(id)).filter((m): m is Media => !!m);
+}
 
 async function runGeneration(
   profile: Awaited<ReturnType<typeof owned>>,
   brainDump: string,
   options: DraftOptions,
+  attachments: Media[],
   feedback?: Parameters<typeof generatePosts>[0]["feedback"],
 ) {
   if (!profile.voiceProfile) throw new ClaudeError("Build the voice profile first.");
+  const mixError = checkMediaMix(attachments.map((m) => m.kind));
+  if (mixError) throw new ClaudeError(mixError);
   const posts = await learningPosts(profile.id);
   const examples = pickExamples(posts, brainDump);
-  const { variants, model } = await generatePosts({
+  const { variants, attachmentDescriptions, model } = await generatePosts({
     profile,
     voice: profile.voiceProfile,
     examples,
     brainDump,
     options,
+    attachments,
     feedback,
   });
-  const [draft] = await getDb()
+  const db = getDb();
+  const [draft] = await db
     .insert(drafts)
     .values({ profileId: profile.id, brainDump, options, variants, model })
     .returning({ id: drafts.id });
+  if (attachments.length) {
+    await db
+      .insert(draftMedia)
+      .values(attachments.map((m, position) => ({ draftId: draft.id, mediaId: m.id, position })));
+    // Fill in alt text Claude wrote, without overwriting any the author already edited.
+    for (const [i, m] of attachments.entries()) {
+      const alt = attachmentDescriptions[i];
+      if (alt && !m.altText) await db.update(media).set({ altText: alt }).where(eq(media.id, m.id));
+    }
+  }
   revalidatePath(`/profiles/${profile.id}`);
   revalidatePath(`/profiles/${profile.id}/write`);
   return draft.id;
@@ -89,8 +117,9 @@ export async function generateDraft(
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   try {
     const profile = await owned(profileId);
-    const { brainDump, ...options } = parsed.data;
-    return { ok: true, draftId: await runGeneration(profile, brainDump, options) };
+    const { brainDump, mediaIds, ...options } = parsed.data;
+    const attachments = await loadMedia(profile.id, mediaIds);
+    return { ok: true, draftId: await runGeneration(profile, brainDump, options, attachments) };
   } catch (err) {
     return failure(err);
   }
@@ -105,7 +134,8 @@ export async function regenerateDraft(
   try {
     const { profile, draft } = await ownedDraft(profileId, draftId);
     const options: DraftOptions = draft.options ?? { length: "match", instructions: null };
-    const newId = await runGeneration(profile, draft.brainDump, options, {
+    const attachments = await listDraftMedia(draft.id);
+    const newId = await runGeneration(profile, draft.brainDump, options, attachments, {
       previous: draft.variants,
       note: note.trim().slice(0, 500) || null,
     });

@@ -2,13 +2,14 @@
 
 A personal app that learns how you write on LinkedIn and turns brain dumps into posts (with hashtags) in your voice.
 
-**Status: phase 3.** Sign in with Google, import your posts, let Claude learn your voice, then turn brain dumps into 3 draft posts with hashtags. Your edits teach it over time. Media uploads come in phase 4.
+**Status: phase 4.** Sign in with Google, import your posts, let Claude learn your voice, then turn brain dumps (plus optional photos or a video) into 3 draft posts with hashtags and alt text. Your edits teach it over time.
 
 ## Stack
 
 - **Next.js 16** (App Router, Cache Components) + TypeScript + Tailwind CSS 4
 - **Auth.js v5**: Google sign-in (LinkedIn sign-in optional), limited to the emails in `ALLOWED_EMAILS`
 - **Postgres on Neon** + **Drizzle ORM**, with migrations in `drizzle/`
+- **Vercel Blob** for photos and videos, uploaded straight from the browser
 - **Claude Opus 5.5** through the Anthropic TypeScript SDK (streaming, structured output, server-side refusal fallback)
 - **Vercel** hosting, with GitHub Actions CI (lint, type-check, migration check, build)
 
@@ -28,6 +29,8 @@ src/
   lib/linkedin-import.ts   Browser-side parsing of the export ZIP / Shares.csv / pasted posts
   lib/claude.ts            Claude calls: voice analysis, post generation, learning from edits
   lib/text-match.ts        Picks example posts for a brain dump; flags copied phrasing
+  lib/media-client.ts      Browser: downscaled photo copies, video frames, Blob uploads
+  app/api/media/upload/    Issues upload tokens (signed-in user, own folder, allowed types/sizes)
   lib/voice-schema.ts      Zod schema for the voice profile
   app/api/auth/[...nextauth]/route.ts
 drizzle/                   SQL migrations (generated, committed)
@@ -60,7 +63,7 @@ scripts/vercel-build.sh    Runs migrations on production deploys, then builds
 ## Deploy to Vercel
 
 1. Push this repo to GitHub, then in Vercel choose **Add New → Project** and import it.
-2. **Storage → Create → Neon Postgres** and connect it to the project. This sets `DATABASE_URL` for you.
+2. **Storage → Create → Neon Postgres** and connect it to the project. This sets `DATABASE_URL` for you. For photo and video uploads, also add **Storage → Create → Blob** (public access), which sets `BLOB_READ_WRITE_TOKEN`.
 3. Add the env vars `AUTH_SECRET`, `ALLOWED_EMAILS`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, and `ANTHROPIC_API_KEY`. Make sure the Google client lists your Vercel callback URL (`https://<your-app>.vercel.app/api/auth/callback/google`).
 4. Deploy. Production builds run `drizzle-kit migrate` before `next build`, so the schema stays current. Preview builds skip migrations unless `MIGRATE_ON_BUILD=1` is set, which is useful when previews get their own Neon branch.
 
@@ -82,6 +85,10 @@ Voice analysis sends your profile details and up to 80 posts (pasted posts first
 5. **Copy post** copies the text with the hashtags. **Use this draft** saves it as your chosen version, then **Mark as posted** once it's on LinkedIn.
 6. Not happy? Say what to change and choose **Write 3 new drafts**. The earlier set stays in your history.
 
+**Photos and video.** On the write page, attach up to 9 photos or one video (JPEG, PNG, WebP or GIF; MP4, MOV or WebM; up to 20 MB per photo and 200 MB per video). Files go straight from your browser to Vercel Blob. Claude looks at a downscaled copy of each photo, or 4 still frames from a video (it can't hear the audio). It writes the post to go with them, and adds alt text you can edit, copy into LinkedIn, or download along with the file. Regenerating keeps the same attachments. Uploads you haven't used yet stay on the write page until you remove them.
+
+Blob URLs are public but unguessable, because each one carries a long random suffix. Anyone with the link can open the file, so don't upload anything you wouldn't post. Some phone videos (HEVC `.mov`) can't be decoded by every browser. They still upload, but Claude won't see their frames.
+
 **How it learns.** A draft you choose becomes an example for future drafts. If you edited it first, the profile page offers **Learn from my edits**, which updates your voice profile from the before/after pairs and lists what changed.
 
 **Under the hood.** Each generation sends your voice profile (prompt-cached), 5 example posts (the 3 most relevant to the brain dump plus the most recent) and your brain dump to Claude Opus 5.5 at high effort. Expect 20–60 seconds and roughly $0.05–0.10 per set of drafts.
@@ -102,5 +109,5 @@ Commit the generated SQL. CI fails if the schema and migrations don't match.
 1. ✅ Foundation: app, auth, schema, Vercel
 2. ✅ Profile and voice: import the LinkedIn data export (`Shares.csv`) or pasted posts, then build the voice profile with Claude
 3. ✅ Generation: brain dump in, 3 drafts with hashtags; edits feed back into the voice profile
-4. Media: image and video uploads (Vercel Blob), video frames and transcripts, alt text
-5. Later: publish through LinkedIn's Share API, scheduling
+4. ✅ Media: photo and video uploads (Vercel Blob), video frames, alt text
+5. Next ideas: show drafts as they're written, video transcription, publish through LinkedIn's Share API, scheduling

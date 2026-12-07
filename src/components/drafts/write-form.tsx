@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { generateDraft } from "@/app/profiles/[id]/drafts/actions";
+import { MediaPicker } from "@/components/drafts/media-picker";
 import { inputClass, primaryButton } from "@/components/ui";
+import type { Media } from "@/db/schema";
 
 const LENGTHS = [
   { value: "match", label: "My usual length" },
@@ -27,7 +29,18 @@ export function useElapsed(active: boolean) {
   return s;
 }
 
-export function WriteForm({ profileId }: { profileId: string }) {
+export function WriteForm({
+  profileId,
+  userId,
+  uploadsEnabled,
+  initialMedia,
+}: {
+  profileId: string;
+  userId: string;
+  uploadsEnabled: boolean;
+  initialMedia: Media[];
+}) {
+  const [attachments, setAttachments] = useState<Media[]>(initialMedia);
   const router = useRouter();
   const [brainDump, setBrainDump] = useState("");
   const [length, setLength] = useState<(typeof LENGTHS)[number]["value"]>("match");
@@ -40,7 +53,12 @@ export function WriteForm({ profileId }: { profileId: string }) {
     e.preventDefault();
     setError(null);
     startTransition(async () => {
-      const res = await generateDraft(profileId, { brainDump, length, instructions });
+      const res = await generateDraft(profileId, {
+        brainDump,
+        length,
+        instructions,
+        mediaIds: attachments.map((m) => m.id),
+      });
       if (res.ok) router.push(`/profiles/${profileId}/drafts/${res.draftId}`);
       else setError(res.error);
     });
@@ -64,6 +82,13 @@ export function WriteForm({ profileId }: { profileId: string }) {
           Only what you write here is used for facts. Claude won&apos;t invent numbers or stories.
         </span>
       </label>
+      <MediaPicker
+        profileId={profileId}
+        userId={userId}
+        enabled={uploadsEnabled}
+        items={attachments}
+        onChange={setAttachments}
+      />
       <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
         <label className="grid gap-1">
           <span className="text-sm font-medium">Length</span>

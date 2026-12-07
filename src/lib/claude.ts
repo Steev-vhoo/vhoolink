@@ -60,7 +60,7 @@ function postsXml(posts: { content: string; postedAt?: Date | null }[]) {
 async function structuredCall<T extends z.ZodType>(opts: {
   schema: T;
   system: Anthropic.Beta.BetaTextBlockParam[];
-  user: string;
+  user: string | Anthropic.Beta.BetaContentBlockParam[];
   effort: "low" | "medium" | "high";
   what: string; // for error messages, e.g. "analyze these posts"
 }): Promise<{ data: z.infer<T>; model: string }> {
@@ -153,6 +153,11 @@ const GenerationSchema = z.object({
       }),
     )
     .describe(`Exactly ${VARIANT_COUNT} drafts.`),
+  attachmentDescriptions: z
+    .array(z.string())
+    .describe(
+      "One per attachment, in order: alt text for a photo, or a one-sentence description for a video. Empty array if there are no attachments.",
+    ),
 });
 
 const GENERATION_PROMPT = `You are a ghostwriter for one specific LinkedIn author. You turn their rough notes ("brain dump") into posts that read as if they wrote them themselves on a good day: their voice, their rhythm, their habits. Nobody reading it should suspect it was written with AI.
@@ -173,7 +178,13 @@ LinkedIn craft:
 
 Drafts:
 - Write exactly ${VARIANT_COUNT} drafts, each with a genuinely different angle (for example: personal story, practical lesson, contrarian take, behind-the-scenes, question to the audience). Choose angles that fit the brain dump and that this author plausibly uses.
-- Hashtags: follow the author's hashtag habits (count and favorites). If they don't use hashtags, return 2-3 relevant ones anyway; the author decides whether to add them. Mix one or two broad tags with specific ones; no made-up or overly long tags. Put hashtags only in the hashtags field, not in the text, unless the author normally places them inline.`;
+- Hashtags: follow the author's hashtag habits (count and favorites). If they don't use hashtags, return 2-3 relevant ones anyway; the author decides whether to add them. Mix one or two broad tags with specific ones; no made-up or overly long tags. Put hashtags only in the hashtags field, not in the text, unless the author normally places them inline.
+
+Attachments (when the author attaches photos or a video):
+- The post will be published with them, so write text that goes with them: refer to what's visible where it helps (the event, the setting, the product, the moment), and don't narrate the image line by line.
+- Videos are shown to you as a few still frames in order; you can't hear the audio.
+- Never guess the names of people, places or brands that appear in them unless the brain dump names them.
+- For each attachment, write alt text in "attachmentDescriptions": what a screen-reader user needs, in one or two plain sentences (for a video, a one-sentence description). Don't start with "Image of".`;
 
 const LENGTH_GUIDE: Record<DraftOptions["length"], string> = {
   match: "Match the author's usual length from the voice profile.",
@@ -182,15 +193,23 @@ const LENGTH_GUIDE: Record<DraftOptions["length"], string> = {
   long: "Long: roughly 250-400 words.",
 };
 
+export type GenerationAttachment = {
+  kind: "image" | "video";
+  durationSeconds: number | null;
+  /** Publicly fetchable JPEGs: one for a photo, a few frames for a video. */
+  frameUrls: string[];
+};
+
 export async function generatePosts(input: {
   profile: ProfileContext;
+  attachments?: GenerationAttachment[];
   voice: VoiceProfile;
   examples: { content: string }[];
   brainDump: string;
   options: DraftOptions;
   /** For regeneration: what the author disliked about the previous drafts. */
   feedback?: { previous: DraftVariant[]; note: string | null };
-}): Promise<{ variants: DraftVariant[]; model: string }> {
+}): Promise<{ variants: DraftVariant[]; attachmentDescriptions: string[]; model: string }> {
   // Stable per profile, so it is cached across generations (prompt caching).
   const system: Anthropic.Beta.BetaTextBlockParam[] = [
     { type: "text", text: GENERATION_PROMPT },
@@ -213,12 +232,29 @@ export async function generatePosts(input: {
       `The author wants new drafts. ${input.feedback.note ? `Their feedback: ${input.feedback.note}` : "Try noticeably different angles and openings."}`,
     );
   }
-  parts.push(`Write ${VARIANT_COUNT} drafts of a LinkedIn post from this brain dump.`);
+  const attachments = input.attachments ?? [];
+  parts.push(
+    `Write ${VARIANT_COUNT} drafts of a LinkedIn post from this brain dump.` +
+      (attachments.length ? ` The post will be published with the ${attachments.length} attachment(s) shown above.` : ""),
+  );
+
+  // Images go before the text that refers to them.
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  attachments.forEach((a, i) => {
+    const label =
+      a.kind === "image"
+        ? `Attachment ${i + 1}: photo`
+        : `Attachment ${i + 1}: video${a.durationSeconds ? ` (${a.durationSeconds}s)` : ""}` +
+          (a.frameUrls.length ? `, ${a.frameUrls.length} still frames in order` : ", frames unavailable");
+    content.push({ type: "text", text: label });
+    for (const url of a.frameUrls) content.push({ type: "image", source: { type: "url", url } });
+  });
+  content.push({ type: "text", text: parts.filter(Boolean).join("\n\n") });
 
   const { data, model } = await structuredCall({
     schema: GenerationSchema,
     system,
-    user: parts.filter(Boolean).join("\n\n"),
+    user: content,
     effort: "high",
     what: "write this post",
   });
@@ -229,7 +265,8 @@ export async function generatePosts(input: {
     hashtags: normalizeHashtags(v.hashtags),
   }));
   if (variants.length === 0) throw new ClaudeError("No drafts came back. Please try again.");
-  return { variants, model };
+  const attachmentDescriptions = attachments.map((_, i) => data.attachmentDescriptions[i]?.trim() ?? "");
+  return { variants, attachmentDescriptions, model };
 }
 
 export function normalizeHashtags(tags: string[]): string[] {

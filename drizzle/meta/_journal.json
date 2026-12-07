@@ -22,6 +22,20 @@
       "when": 1796677408423,
       "tag": "0002_drafts_phase3",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796678577209,
+      "tag": "0003_media_draft_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796678577741,
+      "tag": "0004_media_profile",
+      "breakpoints": true
     }
   ]
 }

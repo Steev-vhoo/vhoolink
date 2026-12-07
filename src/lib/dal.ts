@@ -1,10 +1,10 @@
 import "server-only";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, notExists, sql } from "drizzle-orm";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getDb } from "@/db";
-import { draftEdits, drafts, profiles, sourcePosts } from "@/db/schema";
+import { draftEdits, draftMedia, drafts, media, profiles, sourcePosts } from "@/db/schema";
 
 export type CurrentUser = {
   id: string;
@@ -89,4 +89,28 @@ export async function countUnappliedEdits(profileId: string) {
     .innerJoin(drafts, eq(draftEdits.draftId, drafts.id))
     .where(and(eq(drafts.profileId, profileId), isNull(draftEdits.appliedAt)));
   return row?.n ?? 0;
+}
+
+/** Uploads for a profile that aren't part of any draft yet (still on the write page). */
+export async function listUnattachedMedia(profileId: string) {
+  return getDb()
+    .select()
+    .from(media)
+    .where(
+      and(
+        eq(media.profileId, profileId),
+        notExists(getDb().select({ x: sql`1` }).from(draftMedia).where(eq(draftMedia.mediaId, media.id))),
+      ),
+    )
+    .orderBy(asc(media.createdAt));
+}
+
+export async function listDraftMedia(draftId: string) {
+  return getDb()
+    .select({ media })
+    .from(draftMedia)
+    .innerJoin(media, eq(draftMedia.mediaId, media.id))
+    .where(eq(draftMedia.draftId, draftId))
+    .orderBy(asc(draftMedia.position))
+    .then((rows) => rows.map((r) => r.media));
 }

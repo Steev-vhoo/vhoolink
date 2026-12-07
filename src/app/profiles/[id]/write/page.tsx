@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { DraftList } from "@/components/drafts/draft-list";
 import { WriteForm } from "@/components/drafts/write-form";
 import { card } from "@/components/ui";
-import { getOwnedProfile, listDrafts, requireUser } from "@/lib/dal";
+import { getOwnedProfile, listDrafts, listUnattachedMedia, requireUser } from "@/lib/dal";
 
 // Generation runs in a server action on this page.
 export const maxDuration = 300;
@@ -23,7 +23,7 @@ async function Write({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, user] = await Promise.all([params, requireUser()]);
   const profile = await getOwnedProfile(user.id, id);
   if (!profile) notFound();
-  const drafts = await listDrafts(profile.id);
+  const [drafts, unattached] = await Promise.all([listDrafts(profile.id), listUnattachedMedia(profile.id)]);
 
   return (
     <>
@@ -36,7 +36,12 @@ async function Write({ params }: { params: Promise<{ id: string }> }) {
 
       <section className={card}>
         {profile.voiceProfile ? (
-          <WriteForm profileId={profile.id} />
+          <WriteForm
+            profileId={profile.id}
+            userId={user.id}
+            uploadsEnabled={!!process.env.BLOB_READ_WRITE_TOKEN}
+            initialMedia={unattached}
+          />
         ) : (
           <p className="text-sm">
             Build the voice profile first, so drafts sound like {profile.name}.{" "}

@@ -201,9 +201,9 @@ export const media = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    draftId: uuid("draft_id").references(() => drafts.id, {
-      onDelete: "set null",
-    }),
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
     kind: mediaKind("kind").notNull(),
     blobUrl: text("blob_url").notNull(),
     pathname: text("pathname").notNull(),
@@ -213,15 +213,30 @@ export const media = pgTable(
     height: integer("height"),
     durationSeconds: integer("duration_seconds"),
     altText: text("alt_text"),
-    /** Still frames pulled from a video, so the model can "see" it. */
-    frameUrls: jsonb("frame_urls").$type<string[]>(),
+    /**
+     * Downscaled JPEGs the model looks at: one for an image, a few evenly
+     * spaced still frames for a video.
+     */
+    frameUrls: jsonb("frame_urls").$type<string[]>().notNull().default([]),
     transcript: text("transcript"),
     createdAt: timestamps.createdAt,
   },
-  (t) => [
-    index("media_user_idx").on(t.userId),
-    index("media_draft_idx").on(t.draftId),
-  ],
+  (t) => [index("media_profile_idx").on(t.profileId)],
+);
+
+/** Which uploads belong to which set of drafts (regenerating reuses them). */
+export const draftMedia = pgTable(
+  "draft_media",
+  {
+    draftId: uuid("draft_id")
+      .notNull()
+      .references(() => drafts.id, { onDelete: "cascade" }),
+    mediaId: uuid("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.draftId, t.mediaId] }), index("draft_media_media_idx").on(t.mediaId)],
 );
 
 export type Profile = typeof profiles.$inferSelect;

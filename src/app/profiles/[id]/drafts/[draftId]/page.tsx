@@ -3,11 +3,12 @@ import { and, eq, ne } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Attachments } from "@/components/drafts/attachments";
 import { DraftEditor } from "@/components/drafts/draft-editor";
 import { secondaryButton } from "@/components/ui";
 import { getDb } from "@/db";
 import { sourcePosts } from "@/db/schema";
-import { getOwnedDraft, requireUser } from "@/lib/dal";
+import { getOwnedDraft, listDraftMedia, requireUser } from "@/lib/dal";
 import { findReusedPhrase } from "@/lib/text-match";
 import { deleteDraft, setDraftStatus } from "../actions";
 
@@ -35,6 +36,7 @@ async function Draft({ params }: { params: Params }) {
   const { profile, draft } = found;
 
   // Flag drafts that copy long runs of words from the author's real posts.
+  const attachments = await listDraftMedia(draft.id);
   const pastPosts = await getDb()
     .select({ content: sourcePosts.content })
     .from(sourcePosts)
@@ -65,6 +67,8 @@ async function Draft({ params }: { params: Params }) {
           <p className="mt-2 text-zinc-500">Instructions: {draft.options.instructions}</p>
         )}
       </details>
+
+      <Attachments profileId={profile.id} items={attachments} />
 
       <DraftEditor
         profileId={profile.id}
