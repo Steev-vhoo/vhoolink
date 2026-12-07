@@ -1,10 +1,10 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getDb } from "@/db";
-import { profiles, sourcePosts } from "@/db/schema";
+import { draftEdits, drafts, profiles, sourcePosts } from "@/db/schema";
 
 export type CurrentUser = {
   id: string;
@@ -60,4 +60,33 @@ export async function listSourcePosts(profileId: string) {
     .from(sourcePosts)
     .where(eq(sourcePosts.profileId, profileId))
     .orderBy(sql`${sourcePosts.postedAt} desc nulls last`, desc(sourcePosts.createdAt));
+}
+
+export async function getOwnedDraft(userId: string, profileId: string, draftId: string) {
+  const profile = await getOwnedProfile(userId, profileId);
+  if (!profile || !/^[0-9a-f-]{36}$/i.test(draftId)) return null;
+  const [draft] = await getDb()
+    .select()
+    .from(drafts)
+    .where(and(eq(drafts.id, draftId), eq(drafts.profileId, profile.id)))
+    .limit(1);
+  return draft ? { profile, draft } : null;
+}
+
+export async function listDrafts(profileId: string, limit = 50) {
+  return getDb()
+    .select()
+    .from(drafts)
+    .where(eq(drafts.profileId, profileId))
+    .orderBy(desc(drafts.createdAt))
+    .limit(limit);
+}
+
+export async function countUnappliedEdits(profileId: string) {
+  const [row] = await getDb()
+    .select({ n: count() })
+    .from(draftEdits)
+    .innerJoin(drafts, eq(draftEdits.draftId, drafts.id))
+    .where(and(eq(drafts.profileId, profileId), isNull(draftEdits.appliedAt)));
+  return row?.n ?? 0;
 }

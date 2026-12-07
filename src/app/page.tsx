@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { enabledProviders, signIn } from "@/auth";
+import { enabledProviders, missingConfig, signIn } from "@/auth";
 import { getCurrentUser } from "@/lib/dal";
 
 const ERRORS: Record<string, string> = {
@@ -12,7 +12,7 @@ export default function Home(props: PageProps<"/">) {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-8 px-6 py-16">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">PostVoice</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Vhoolink</h1>
         <p className="text-zinc-600 dark:text-zinc-400">
           Brain-dump an idea. Get a LinkedIn post that sounds like you.
         </p>
@@ -33,7 +33,9 @@ async function SignIn({
 
   const { error } = await searchParams;
   const errorKey = typeof error === "string" ? error : undefined;
-  const providers = enabledProviders();
+  const missing = missingConfig();
+  // Signing in needs the database (to create your user record).
+  const providers = missing.includes("DATABASE_URL") ? [] : enabledProviders();
 
   return (
     <div className="space-y-3">
@@ -42,11 +44,16 @@ async function SignIn({
           {ERRORS[errorKey] ?? "Sign-in failed. Please try again."}
         </p>
       )}
-      {providers.length === 0 && (
-        <p className="text-sm text-amber-700 dark:text-amber-400">
-          No sign-in provider configured. Set AUTH_GITHUB_ID and
-          AUTH_GITHUB_SECRET (see README).
-        </p>
+      {missing.length > 0 && (
+        <div className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+          <p className="font-medium">Setup incomplete. Missing environment variables:</p>
+          <ul className="mt-1 list-disc pl-5 font-mono text-xs">
+            {missing.map((k) => (
+              <li key={k}>{k}</li>
+            ))}
+          </ul>
+          <p className="mt-1">Add them in Vercel → Settings → Environment Variables, then redeploy.</p>
+        </div>
       )}
       {providers.map((p) => (
         <form

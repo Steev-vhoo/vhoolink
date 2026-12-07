@@ -2,13 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
+import { DraftList } from "@/components/drafts/draft-list";
+import { LearnFromEditsButton } from "@/components/drafts/learn-button";
 import { BuildVoiceButton } from "@/components/profile/build-voice-button";
 import { ImportPanel } from "@/components/profile/import-panel";
 import { ProfileDetailsForm } from "@/components/profile/profile-details-form";
 import { VoiceProfileView } from "@/components/profile/voice-profile";
-import { card, secondaryButton } from "@/components/ui";
+import { card, primaryButton, secondaryButton } from "@/components/ui";
 import type { SourcePost } from "@/db/schema";
-import { getOwnedProfile, listSourcePosts, requireUser } from "@/lib/dal";
+import { countUnappliedEdits, getOwnedProfile, listDrafts, listSourcePosts, requireUser } from "@/lib/dal";
 import { deleteAllPosts, deletePost, deleteProfile, setPostExcluded } from "./actions";
 
 // Voice analysis runs in a server action on this page and can take ~1 minute.
@@ -42,7 +44,11 @@ async function ProfileView({ params }: { params: Promise<{ id: string }> }) {
   const profile = await getOwnedProfile(user.id, id);
   if (!profile) notFound();
 
-  const posts = await listSourcePosts(profile.id);
+  const [posts, recentDrafts, unappliedEdits] = await Promise.all([
+    listSourcePosts(profile.id),
+    listDrafts(profile.id, 5),
+    countUnappliedEdits(profile.id),
+  ]);
   const active = posts.filter((p) => !p.excluded);
   const voice = profile.voiceProfile;
   const newSinceAnalysis =
@@ -53,11 +59,16 @@ async function ProfileView({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
       <header className="space-y-1">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
           <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs capitalize text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             {profile.kind}
           </span>
+          {voice && (
+            <Link href={`/profiles/${profile.id}/write`} className={`${primaryButton} ml-auto`}>
+              Write a post
+            </Link>
+          )}
         </div>
         {profile.headline && <p className="text-zinc-600 dark:text-zinc-400">{profile.headline}</p>}
         {profile.linkedinUrl && (
@@ -90,6 +101,7 @@ async function ProfileView({ params }: { params: Promise<{ id: string }> }) {
           )}
         </div>
         <BuildVoiceButton profileId={profile.id} hasVoice={!!voice} disabled={active.length === 0} />
+        {voice && <LearnFromEditsButton profileId={profile.id} count={unappliedEdits} />}
         {active.length === 0 && (
           <p className="text-sm text-zinc-500">Import some posts below first.</p>
         )}
@@ -99,6 +111,19 @@ async function ProfileView({ params }: { params: Promise<{ id: string }> }) {
           </div>
         )}
       </section>
+
+      {/* ------------------------------ Drafts ----------------------------- */}
+      {voice && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-medium">Recent drafts</h2>
+            <Link href={`/profiles/${profile.id}/write`} className="text-sm text-blue-700 hover:underline dark:text-blue-400">
+              {recentDrafts.length ? "All drafts →" : "Write your first post →"}
+            </Link>
+          </div>
+          {recentDrafts.length > 0 && <DraftList profileId={profile.id} drafts={recentDrafts} />}
+        </section>
+      )}
 
       {/* ------------------------------ Posts ------------------------------ */}
       <section className={`${card} space-y-5`}>
@@ -161,7 +186,7 @@ function PostList({ profileId, posts, total }: { profileId: string; posts: Sourc
             </details>
             <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
               {fmtDate(p.postedAt) && <span>{fmtDate(p.postedAt)}</span>}
-              <span>{p.source === "linkedin_export" ? "LinkedIn export" : p.source === "pasted" ? "Pasted" : "Approved draft"}</span>
+              <span>{p.source === "linkedin_export" ? "LinkedIn export" : p.source === "pasted" ? "Pasted" : "Written with Vhoolink"}</span>
               <span>{p.content.split(/\s+/).filter(Boolean).length} words</span>
               {p.externalUrl && (
                 <a href={p.externalUrl} target="_blank" rel="noreferrer" className="hover:underline">

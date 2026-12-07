@@ -150,6 +150,11 @@ export type DraftVariant = {
   hashtags: string[];
 };
 
+export type DraftOptions = {
+  length: "match" | "short" | "medium" | "long";
+  instructions: string | null;
+};
+
 /** One brain dump and the posts generated from it. */
 export const drafts = pgTable(
   "drafts",
@@ -160,6 +165,7 @@ export const drafts = pgTable(
       .references(() => profiles.id, { onDelete: "cascade" }),
     brainDump: text("brain_dump").notNull(),
     variants: jsonb("variants").$type<DraftVariant[]>().notNull().default([]),
+    options: jsonb("options").$type<DraftOptions>(),
     selectedVariant: integer("selected_variant"),
     finalText: text("final_text"),
     hashtags: text("hashtags").array().notNull().default([]),
@@ -180,6 +186,8 @@ export const draftEdits = pgTable(
       .references(() => drafts.id, { onDelete: "cascade" }),
     before: text("before").notNull(),
     after: text("after").notNull(),
+    /** When this edit was folded into the voice profile (null = not yet). */
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
     createdAt: timestamps.createdAt,
   },
   (t) => [index("draft_edits_draft_idx").on(t.draftId)],

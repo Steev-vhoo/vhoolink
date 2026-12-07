@@ -1,14 +1,14 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { profiles, sourcePosts } from "@/db/schema";
-import { analyzeVoice, VoiceAnalysisError } from "@/lib/claude";
+import { analyzeVoice, ClaudeError } from "@/lib/claude";
 import { getOwnedProfile, requireUser } from "@/lib/dal";
+import { contentHash } from "@/lib/hash";
 import { IMPORT_BATCH_SIZE } from "@/lib/linkedin-import";
 import { VoiceProfileSchema } from "@/lib/voice-schema";
 
@@ -39,10 +39,6 @@ const ImportBatch = z.object({
     .max(IMPORT_BATCH_SIZE),
 });
 
-function contentHash(text: string) {
-  const normalized = text.replace(/\s+/g, " ").trim().toLowerCase();
-  return createHash("sha256").update(normalized).digest("hex");
-}
 
 /** Called in batches from the browser; duplicates (same text) are skipped. */
 export async function importPosts(
@@ -163,7 +159,7 @@ export async function buildVoiceProfile(profileId: string): Promise<ActionResult
       })
       .where(eq(profiles.id, profile.id));
   } catch (err) {
-    if (err instanceof VoiceAnalysisError) return { error: err.message };
+    if (err instanceof ClaudeError) return { error: err.message };
     console.error(err);
     return { error: "Something went wrong while analyzing. Please try again." };
   }

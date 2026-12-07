@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PostVoice",
+  title: "Vhoolink",
   description: "LinkedIn posts in your own voice.",
 };
 
