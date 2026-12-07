@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
@@ -39,9 +40,10 @@ export async function createProfile(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  await getDb()
+  const [created] = await getDb()
     .insert(profiles)
-    .values({ ...parsed.data, userId: user.id });
+    .values({ ...parsed.data, userId: user.id })
+    .returning({ id: profiles.id });
   revalidatePath("/dashboard");
-  return { ok: true };
+  redirect(`/profiles/${created.id}`);
 }

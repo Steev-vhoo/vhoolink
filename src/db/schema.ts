@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { AdapterAccountType } from "next-auth/adapters";
+import type { VoiceProfile } from "../lib/voice-schema";
 
 /* -------------------------------------------------------------------------- */
 /*  Auth.js tables (shape required by @auth/drizzle-adapter)                  */
@@ -93,22 +94,6 @@ const timestamps = {
     .$onUpdate(() => new Date()),
 };
 
-/** Structured description of how a profile writes. Filled in during phase 2. */
-export type VoiceProfile = {
-  summary: string;
-  tone: string[];
-  pointOfView: string;
-  hookPatterns: string[];
-  structure: string;
-  sentenceStyle: string;
-  formatting: { lineBreaks: string; emoji: string; lists: string };
-  ctaPatterns: string[];
-  hashtagHabits: { typicalCount: number; favorites: string[] };
-  topics: string[];
-  signaturePhrases: string[];
-  avoid: string[];
-};
-
 /** A LinkedIn person or company page whose voice we learn. */
 export const profiles = pgTable(
   "profiles",
@@ -127,6 +112,9 @@ export const profiles = pgTable(
     voiceProfileUpdatedAt: timestamp("voice_profile_updated_at", {
       withTimezone: true,
     }),
+    /** How many posts the current voice profile was built from. */
+    voiceProfilePostCount: integer("voice_profile_post_count"),
+    voiceProfileModel: text("voice_profile_model"),
     ...timestamps,
   },
   (t) => [index("profiles_user_idx").on(t.userId)],

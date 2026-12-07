@@ -8,6 +8,13 @@
       "when": 1796670103624,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796676111676,
+      "tag": "0001_voice_profile_meta",
+      "breakpoints": true
     }
   ]
 }

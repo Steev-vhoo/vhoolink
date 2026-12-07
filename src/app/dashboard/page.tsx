@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/auth";
 import { CreateProfileForm } from "@/components/create-profile-form";
@@ -25,7 +26,7 @@ export default function DashboardPage() {
           <h2 className="text-lg font-medium">Add a profile</h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             A person or company page whose writing style PostVoice will learn.
-            Importing posts comes next.
+            Then open it to import posts and build its voice profile.
           </p>
         </div>
         <CreateProfileForm />
@@ -72,7 +73,9 @@ async function ProfileList() {
       {rows.map((p) => (
         <li key={p.id} className="flex items-start justify-between gap-4 p-4">
           <div className="min-w-0">
-            <p className="font-medium">{p.name}</p>
+            <Link href={`/profiles/${p.id}`} className="font-medium hover:underline">
+              {p.name}
+            </Link>
             {p.headline && (
               <p className="truncate text-sm text-zinc-600 dark:text-zinc-400">
                 {p.headline}
