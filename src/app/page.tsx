@@ -12,7 +12,7 @@ export default function Home(props: PageProps<"/">) {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-8 px-6 py-16">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Vhoolink</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Moi Voix</h1>
         <p className="text-zinc-600 dark:text-zinc-400">
           Brain-dump an idea. Get a LinkedIn post that sounds like you.
         </p>

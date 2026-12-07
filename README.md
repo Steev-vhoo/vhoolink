@@ -1,4 +1,4 @@
-# Vhoolink
+# Moi Voix
 
 A personal app that learns how you write on LinkedIn and turns brain dumps into posts (with hashtags) in your voice.
 

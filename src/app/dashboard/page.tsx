@@ -8,7 +8,7 @@ export default function DashboardPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 space-y-10 px-6 py-10">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight">Vhoolink</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Moi Voix</h1>
         <Suspense fallback={<div className="h-8 w-32" />}>
           <UserMenu />
         </Suspense>
@@ -25,7 +25,7 @@ export default function DashboardPage() {
         <div>
           <h2 className="text-lg font-medium">Add a profile</h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            A person or company page whose writing style Vhoolink will learn.
+            A person or company page whose writing style Moi Voix will learn.
             Then open it to import posts and build its voice profile.
           </p>
         </div>

@@ -186,7 +186,7 @@ function PostList({ profileId, posts, total }: { profileId: string; posts: Sourc
             </details>
             <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
               {fmtDate(p.postedAt) && <span>{fmtDate(p.postedAt)}</span>}
-              <span>{p.source === "linkedin_export" ? "LinkedIn export" : p.source === "pasted" ? "Pasted" : "Written with Vhoolink"}</span>
+              <span>{p.source === "linkedin_export" ? "LinkedIn export" : p.source === "pasted" ? "Pasted" : "Written with Moi Voix"}</span>
               <span>{p.content.split(/\s+/).filter(Boolean).length} words</span>
               {p.externalUrl && (
                 <a href={p.externalUrl} target="_blank" rel="noreferrer" className="hover:underline">

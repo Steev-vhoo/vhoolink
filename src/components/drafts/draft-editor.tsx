@@ -193,7 +193,7 @@ function VariantCard({
             startSave(async () => {
               setMessage(null);
               const res = await approveDraft(profileId, draftId, { variantIndex: index, text, hashtags: tags });
-              setMessage(res.ok ? { ok: edited ? "Saved. Your edits will help Vhoolink learn." : "Saved." } : { error: res.error });
+              setMessage(res.ok ? { ok: edited ? "Saved. Your edits will help Moi Voix learn." : "Saved." } : { error: res.error });
             })
           }
         >
